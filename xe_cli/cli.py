@@ -82,28 +82,61 @@ def build_client(args: argparse.Namespace) -> Client:
 
 
 def cmd_search(args: argparse.Namespace) -> int:
-    query = args.query.strip()
-    if not query:
+    query = (args.query or "").strip() or None
+    url = (getattr(args, "url", None) or "").strip() or None
+    if query and url:
+        raise UsageError(
+            "pass either a query or --url, not both", code="invalid_query"
+        )
+    if not query and not url:
         raise UsageError("search query must not be blank", code="invalid_query")
     if args.limit < 1:
-        raise UsageError("--limit must be at least 1", code="invalid_query")
+        raise UsageError("--limit must be at least 1", code="invalid_limit")
+    if args.page is not None and args.page < 1:
+        raise UsageError("--page must be at least 1", code="invalid_page")
 
     client = build_client(args)
     try:
-        results = client.search(query, limit=args.limit)
+        found = client.search(
+            query,
+            section=args.section,
+            url=url,
+            page=args.page,
+            limit=args.limit,
+        )
     finally:
         client.close()
 
+    results = found["results"]
     return _emit(
         {
             "ok": True,
             "command": "search",
-            "query": query,
+            "query": found["query"],
+            "section": found["section"],
+            "url": found["url"],
+            "page": found["page"],
+            "total_results": found["total_results"],
+            "total_pages": found["total_pages"],
             "count": len(results),
             "results": results,
         },
         args,
     )
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    target = (args.target or "").strip()
+    if not target:
+        raise UsageError("listing URL must not be blank", code="invalid_url")
+
+    client = build_client(args)
+    try:
+        listing = client.show(target)
+    finally:
+        client.close()
+
+    return _emit({"ok": True, "command": "show", "listing": listing}, args)
 
 
 def cmd_info(args: argparse.Namespace) -> int:
@@ -119,13 +152,28 @@ def cmd_info(args: argparse.Namespace) -> int:
 def _render(document: dict[str, Any]) -> str:
     command = document.get("command")
     if command == "search":
-        lines = [f"{document['count']} results for {document['query']!r}"]
+        lines = [
+            f"{document['count']} results for {document.get('query')!r} "
+            f"(total: {document.get('total_results')})"
+        ]
         for row in document["results"]:
-            price = "-" if row.get("price") is None else f"{row['price']:.2f}"
             lines.append(
-                f"{str(row.get('id', '')):>10}  "
-                f"{(row.get('name') or '')[:60]:<60}  {price:>8}"
+                f"{(row.get('price_text') or '-'):>12}  "
+                f"{(row.get('title') or '')[:60]:<60}  {row.get('address') or ''}"
             )
+            lines.append(f"             {row.get('url') or ''}")
+        return "\n".join(lines)
+
+    if command == "show":
+        listing = document.get("listing") or {}
+        lines = [
+            f"{listing.get('title') or ''}",
+            f"{listing.get('price_text') or '-'}  {listing.get('address') or ''}",
+            f"{listing.get('url') or ''}",
+        ]
+        if listing.get("description"):
+            lines.append("")
+            lines.append(str(listing["description"])[:500])
         return "\n".join(lines)
 
     if command == "info":
@@ -160,17 +208,34 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     sub = parser.add_subparsers(
-        dest="command", required=True, metavar="{search,info}"
+        dest="command", required=True, metavar="{search,show,info}"
     )
 
     search = sub.add_parser(
-        "search", parents=[common], help="search www.xe.gr"
+        "search", parents=[common], help="search xe.gr cars or property listings"
     )
-    search.add_argument("query")
+    search.add_argument("query", nargs="?", default=None, help="search words")
+    search.add_argument(
+        "--section", choices=["automoto", "property"], default="automoto",
+        help="listing section (default: automoto)",
+    )
+    search.add_argument(
+        "--url", metavar="URL",
+        help="pasted xe.gr results URL (with filters); replaces QUERY",
+    )
+    search.add_argument(
+        "--page", type=int, default=None, metavar="N", help="1-based page"
+    )
     search.add_argument(
         "-n", "--limit", type=int, default=10, help="max results (default: 10)"
     )
     search.set_defaults(func=cmd_search)
+
+    show = sub.add_parser(
+        "show", parents=[common], help="show one xe.gr listing detail"
+    )
+    show.add_argument("target", metavar="URL_OR_PATH", help="listing URL or site path")
+    show.set_defaults(func=cmd_show)
 
     info = sub.add_parser(
         "info", parents=[common], help="show configuration and session state"
@@ -204,6 +269,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _fail(
             exc, args, code=exc.code, exit_code=exc.exit_code, details=exc.details
         )
+    except BrokenPipeError:
+        return EXIT_INTERRUPTED
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
     except Exception as exc:  # noqa: BLE001 - never traceback at an agent

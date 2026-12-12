@@ -1,16 +1,46 @@
 """Pure normalization of www.xe.gr payloads.
 
-Functions here take decoded JSON or text and return plain Python values. They do
-not perform I/O, read the clock, or raise on a missing field.
+The automoto/property pages embed their data as HTML-escaped JSON in a
+``data-json-data="..."`` attribute. Functions here take that decoded JSON (or the
+raw HTML) and return plain Python values. No I/O, no clock, never raise on a
+missing field. Seller e-mail / account ids in the raw payload are dropped.
 """
 
 from __future__ import annotations
 
+import html
+import json
 import re
 from typing import Any, Optional
 from urllib.parse import urljoin
 
 BASE_URL = "https://www.xe.gr"
+
+_EMBEDDED_RE = re.compile(r'data-json-data="([^"]+)"')
+_TAG_RE = re.compile(r"<[^>]+>")
+
+# Site key -> public key, scalar details worth keeping per result/detail.
+_DETAIL_FIELDS = {
+    # automoto
+    "mileage_km": "mileage_km",
+    "registration_year": "registration_year",
+    "horsepower": "horsepower",
+    "engine_displacement_in_cc": "engine_displacement_in_cc",
+    "electric_horsepower": "electric_horsepower",
+    "electric_kw": "electric_kw",
+    "transaction_name": "transaction_name",
+    "manufacturer": "manufacturer",
+    "model": "model",
+    "door_number": "door_number",
+    # property
+    "bedrooms": "bedrooms",
+    "bathrooms": "bathrooms",
+    "construction_year": "construction_year",
+    "size_with_square_meter": "area",
+    "transaction_type": "transaction_type",
+    "type": "property_type",
+    "price_per_unit_area": "price_per_area",
+}
 
 
 def clean(value: Any) -> Optional[str]:
@@ -21,17 +51,20 @@ def clean(value: Any) -> Optional[str]:
 
 
 def money(value: Any) -> Optional[float]:
-    """Parse a number or a locale money string ('1.234,56 €') into a float."""
+    """Parse a number or a Greek locale money string ('1.234,56 €') into a float."""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
         return float(value)
-    text = (clean(value) or "").replace("€", "").replace("\xa0", "")
+    text = (clean(value) or "").replace("\u20ac", "").replace("\xa0", "")
     text = re.sub(r"[^\d,.\-]", "", text)
     if not text:
         return None
     if "," in text:
         text = text.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", text):
+        # Greek thousands separator with no decimal part: "87.700" -> 87700.
+        text = text.replace(".", "")
     try:
         return float(text)
     except ValueError:
@@ -47,46 +80,140 @@ def absolute(url: Any) -> Optional[str]:
     return urljoin(BASE_URL + "/", text)
 
 
+def text_from_html(value: Any) -> Optional[str]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = html.unescape(_TAG_RE.sub(" ", value))
+    return clean(text)
+
+
+def extract_embedded(page: str) -> Optional[dict[str, Any]]:
+    """Return the decoded data-json-data payload, or None if absent/broken."""
+    match = _EMBEDDED_RE.search(page or "")
+    if not match:
+        return None
+    try:
+        payload = json.loads(html.unescape(match.group(1)))
+    except ValueError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _details(row: dict[str, Any]) -> dict[str, Any]:
+    details: dict[str, Any] = {}
+    for site_key, public_key in _DETAIL_FIELDS.items():
+        value = row.get(site_key)
+        if value is None or value == "" or value == []:
+            continue
+        if isinstance(value, str):
+            value = clean(value)
+            if value is None:
+                continue
+        details[public_key] = value
+    return details
+
+
+def _base(row: dict[str, Any]) -> Optional[dict[str, Any]]:
+    identifier = row.get("id") or row.get("www_id")
+    title = clean(row.get("title") or row.get("title_abbreviation"))
+    if identifier is None or not title:
+        return None
+    price_text = clean(row.get("price")) if isinstance(row.get("price"), str) else None
+    return {
+        "id": str(identifier),
+        "title": title,
+        "item_type": clean(row.get("item_type")),
+        "price": money(row.get("price")),
+        "price_text": price_text,
+        "url": absolute(row.get("url")),
+        "address": clean(row.get("address")),
+        "date": clean(row.get("date")),
+        "is_commercial": bool(row["is_commercial"]) if "is_commercial" in row else None,
+        "details": _details(row),
+    }
+
+
 def normalize_search(payload: Any) -> list[dict[str, Any]]:
-    """Normalize a search payload into the public result shape.
-
-    TODO(site): replace the envelope and field names with the captured ones.
-    """
-    if isinstance(payload, dict):
-        rows = (
-            payload.get("results")
-            or payload.get("items")
-            or payload.get("data")
-            or []
-        )
-        if isinstance(rows, dict):
-            rows = rows.get("results") or rows.get("items") or []
-    elif isinstance(payload, list):
-        rows = payload
-    else:
-        rows = []
-
+    """Normalize an embedded results payload into the public result shape."""
+    rows = payload.get("results") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        return []
     results: list[dict[str, Any]] = []
     seen: set[str] = set()
     for row in rows:
         if not isinstance(row, dict):
             continue
-        identifier = row.get("id") or row.get("sku") or row.get("product_id")
-        name = clean(row.get("name") or row.get("title"))
-        if identifier is None or not name:
+        item = _base(row)
+        if item is None or item["id"] in seen:
             continue
-        key = str(identifier)
-        if key in seen:
-            continue
-        seen.add(key)
-        results.append(
-            {
-                "id": key,
-                "name": name,
-                "price": money(row.get("price")),
-                "unit": clean(row.get("unit")),
-                "available": row.get("available"),
-                "url": absolute(row.get("url")),
-            }
-        )
+        seen.add(item["id"])
+        results.append(item)
     return results
+
+
+def pagination(payload: Any) -> tuple[Optional[int], Optional[int], Optional[int]]:
+    """(total_results, total_pages, current_page) from selected_values."""
+    if not isinstance(payload, dict):
+        return None, None, None
+    page = (payload.get("selected_values") or {}).get("pagination") or {}
+
+    def _int(key: str) -> Optional[int]:
+        value = page.get(key)
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    return _int("total_results"), _int("total_pages"), _int("current_page")
+
+
+def _image_url(item: Any) -> Optional[str]:
+    if isinstance(item, str):
+        return absolute(item)
+    if not isinstance(item, dict):
+        return None
+    for key in ("fullscreen", "big", "large", "medium", "small", "url", "src"):
+        value = item.get(key)
+        if isinstance(value, str):
+            return absolute(value)
+        if isinstance(value, dict):
+            for sub in ("jpeg", "webp", "url", "src"):
+                if isinstance(value.get(sub), str):
+                    return absolute(value[sub])
+    return None
+
+
+def _characteristics(row: dict[str, Any]) -> list[dict[str, str]]:
+    items = row.get("characteristics_list")
+    out: list[dict[str, str]] = []
+    if not isinstance(items, list):
+        return out
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        label = clean(item.get("text") or item.get("label") or item.get("name"))
+        value = clean(item.get("value"))
+        if label and value:
+            out.append({"label": label, "value": value})
+    return out
+
+
+def normalize_detail(payload: Any) -> Optional[dict[str, Any]]:
+    """Normalize an embedded detail payload (its ``result`` object)."""
+    row = payload.get("result") if isinstance(payload, dict) else None
+    if not isinstance(row, dict):
+        return None
+    item = _base(row)
+    if item is None:
+        return None
+    item["company_title"] = clean(row.get("company_title"))
+    item["locality"] = clean(row.get("locality"))
+    item["region"] = clean(row.get("region"))
+    item["postal_code"] = clean(row.get("postal_code"))
+    item["created"] = clean(row.get("creation_date"))
+    item["description"] = text_from_html(row.get("publication_text"))
+    gallery = row.get("image_gallery")
+    item["images"] = [
+        url
+        for url in (_image_url(entry) for entry in gallery if isinstance(gallery, list))
+        if url
+    ] if isinstance(gallery, list) else []
+    item["characteristics"] = _characteristics(row)
+    return item

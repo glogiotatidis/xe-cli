@@ -39,5 +39,6 @@ def test_search_schema():
     assert len({row["id"] for row in document["results"]}) == document["count"]
     for row in document["results"]:
         assert row["id"]
-        assert row["name"]
+        assert row["title"]
         assert row["url"].startswith("http")
+        assert row["price"] is None or isinstance(row["price"], (int, float))

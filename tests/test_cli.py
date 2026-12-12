@@ -35,6 +35,24 @@ def test_blank_query_is_usage_error(capsys):
 def test_zero_limit_is_usage_error(capsys):
     assert cli.main(["search", "widget", "-n", "0", "--json"]) == 2
     document = json.loads(capsys.readouterr().out)
+    assert document["error"]["code"] == "invalid_limit"
+
+
+def test_zero_page_is_usage_error(capsys):
+    assert cli.main(["search", "widget", "--page", "0", "--json"]) == 2
+    document = json.loads(capsys.readouterr().out)
+    assert document["error"]["code"] == "invalid_page"
+
+
+def test_query_and_url_conflict_is_usage_error(capsys):
+    assert cli.main(["search", "widget", "--url", "https://www.xe.gr/automoto/aytokinhta", "--json"]) == 2
+    document = json.loads(capsys.readouterr().out)
+    assert document["error"]["code"] == "invalid_query"
+
+
+def test_search_without_query_or_url_is_usage_error(capsys):
+    assert cli.main(["search", "--json"]) == 2
+    document = json.loads(capsys.readouterr().out)
     assert document["error"]["code"] == "invalid_query"
 
 
@@ -47,24 +65,74 @@ def test_usage_error_is_json_even_on_a_tty(monkeypatch, capsys):
 
 def test_search_is_json_when_piped(capsys):
     client = mock.Mock()
-    client.search.return_value = [
-        {
-            "id": "1",
-            "name": "Widget",
-            "price": 2.5,
-            "unit": "kg",
-            "available": True,
-            "url": "https://www.xe.gr/p/1",
-        }
-    ]
+    client.search.return_value = {
+        "query": "widget",
+        "section": "automoto",
+        "url": "https://www.xe.gr/automoto/aytokinhta?free_text=widget",
+        "page": 1,
+        "total_results": 1,
+        "total_pages": 1,
+        "results": [
+            {
+                "id": "1",
+                "title": "Widget",
+                "item_type": "auto",
+                "price": 2.5,
+                "price_text": "2,50 €",
+                "url": "https://www.xe.gr/automoto/d/aytokinhta/x/widget",
+                "address": "Athina",
+                "date": None,
+                "is_commercial": False,
+                "details": {},
+            }
+        ],
+    }
     with mock.patch.object(cli, "build_client", return_value=client):
         assert cli.main(["search", "widget", "-n", "1"]) == 0
-    client.search.assert_called_once_with("widget", limit=1)
+    client.search.assert_called_once_with(
+        "widget", section="automoto", url=None, page=None, limit=1
+    )
     client.close.assert_called_once()
     document = json.loads(capsys.readouterr().out)
     assert document["ok"] is True
     assert document["command"] == "search"
     assert document["count"] == len(document["results"]) == 1
+
+
+def test_show_is_json_when_piped(capsys):
+    client = mock.Mock()
+    client.show.return_value = {
+        "id": "1",
+        "title": "Widget",
+        "price": 2.5,
+        "price_text": "2,50 €",
+        "address": "Athina",
+        "url": "https://www.xe.gr/automoto/d/aytokinhta/x/widget",
+        "description": "A widget.",
+        "images": [],
+        "details": {},
+        "characteristics": [],
+    }
+    with mock.patch.object(cli, "build_client", return_value=client):
+        assert cli.main(["show", "https://www.xe.gr/automoto/d/aytokinhta/x/widget"]) == 0
+    client.show.assert_called_once_with("https://www.xe.gr/automoto/d/aytokinhta/x/widget")
+    document = json.loads(capsys.readouterr().out)
+    assert document["command"] == "show"
+    assert document["listing"]["title"] == "Widget"
+
+
+def test_listing_url_quotes_greek_path_and_rejects_bare_id():
+    from xe_cli.api import SiteError, listing_url
+
+    url = listing_url("https://www.xe.gr/automoto/d/aytokinhta/abc/θέση-εργασίας")
+    url.encode("ascii")  # must be percent-encoded for urllib
+    assert url.startswith("https://www.xe.gr/")
+    try:
+        listing_url("330eb8f5-0da8-4653-8541-5f7bd39d300f")
+    except SiteError as exc:
+        assert exc.code == "invalid_url" and exc.exit_code == 2
+    else:
+        raise AssertionError("bare UUID must be rejected")
 
 
 def test_auth_required_exits_three(capsys):

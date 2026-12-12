@@ -13,8 +13,64 @@ from . import __version__, _http, parse, store
 
 BASE_URL = os.environ.get("XE_BASE_URL", "https://www.xe.gr").rstrip("/")
 
-# TODO(site): copy the path and payload from the HAR capture.
-SEARCH_PATH = "/api/search"
+# Keyword search is the `free_text` param on each vertical's results page;
+# both server-render the embedded data-json-data payload (replay-verified).
+SECTION_PATHS = {
+    "automoto": "/automoto/aytokinhta",
+    "property": "/property/results",
+}
+ALLOWED_HOSTS = {"www.xe.gr", "xe.gr"}
+
+
+def section_of_url(url: str) -> Optional[str]:
+    from urllib.parse import urlsplit
+
+    path = urlsplit(url).path
+    if path.startswith("/automoto/"):
+        return "automoto"
+    if path.startswith("/property/"):
+        return "property"
+    return None
+
+
+def listing_url(target: str, base_url: str = BASE_URL) -> str:
+    """Resolve a pasted listing URL/path to an absolute xe.gr URL (no query).
+
+    Raises SiteError(invalid_url, exit 2) before any network call when the
+    target cannot be a listing page (bare UUIDs 404 on the site).
+    """
+    from urllib.parse import urlsplit
+
+    text = (target or "").strip()
+    if not text:
+        raise SiteError("listing URL must not be blank", code="invalid_url", exit_code=2)
+    if text.startswith(("http://", "https://")):
+        parts = urlsplit(text)
+        if (parts.hostname or "").lower() not in ALLOWED_HOSTS:
+            raise SiteError(
+                f"listing URL must be on xe.gr, got host {parts.hostname!r}",
+                code="invalid_url",
+                exit_code=2,
+            )
+        path = parts.path
+    elif text.startswith("/"):
+        path = text.split("?", 1)[0].split("#", 1)[0]
+    else:
+        raise SiteError(
+            "pass the full listing URL or site path from search output "
+            "(a bare listing id does not resolve on xe.gr)",
+            code="invalid_url",
+            exit_code=2,
+        )
+    if "/d/" not in path:
+        raise SiteError(
+            "URL does not look like a listing detail page (missing /d/)",
+            code="invalid_url",
+            exit_code=2,
+        )
+    from urllib.parse import quote
+
+    return base_url.rstrip("/") + quote(path, safe="/%:@-._~!$&'()*+,;=")
 
 
 class SiteError(RuntimeError):
@@ -114,22 +170,112 @@ class Client:
             exit_code=4,
         )
 
-    def search(self, term: str, *, limit: Optional[int] = None) -> list[dict[str, Any]]:
-        response = self._request("GET", SEARCH_PATH, params={"q": term})
-        if response.status in (401, 403):
-            raise AuthRequired()
+    def _embedded(self, response: _http.Response, *, what: str) -> dict[str, Any]:
         if response.status >= 400:
             raise SiteError(
-                f"search returned HTTP {response.status}",
+                f"{what} returned HTTP {response.status}",
                 code="upstream_status",
                 exit_code=4,
                 status=response.status,
             )
-        try:
-            payload = response.json()
-        except ValueError as exc:
+        payload = parse.extract_embedded(response.text)
+        if payload is None:
             raise SiteError(
-                "search returned a non-JSON response", code="parse_error"
-            ) from exc
+                f"{what} page had no embedded results data "
+                "(jobs/marketplace pages load via JavaScript and are unsupported)",
+                code="parse_error",
+            )
+        return payload
+
+    def search(
+        self,
+        term: Optional[str] = None,
+        *,
+        section: str = "automoto",
+        url: Optional[str] = None,
+        page: Optional[int] = None,
+        limit: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Keyword search, or a pasted results URL with its filters intact."""
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+        if url:
+            parts = urlsplit(url.strip())
+            if (parts.hostname or "").lower() not in ALLOWED_HOSTS or parts.scheme not in ("http", "https"):
+                raise SiteError(
+                    "search --url must be an https://www.xe.gr results URL",
+                    code="invalid_url",
+                    exit_code=2,
+                )
+            params = dict(parse_qsl(parts.query, keep_blank_values=True))
+            if page is not None:
+                if page > 1:
+                    params["page"] = str(page)
+                else:
+                    params.pop("page", None)
+            from urllib.parse import quote
+
+            target = urlunsplit(
+                (
+                    parts.scheme,
+                    parts.netloc,
+                    quote(parts.path, safe="/%:@-._~!$&'()*+,;="),
+                    urlencode(params),
+                    "",
+                )
+            )
+            query = params.get("free_text")
+            found_section = section_of_url(url)
+            request_params = None
+        else:
+            if section not in SECTION_PATHS:
+                raise SiteError(
+                    f"unknown section {section!r}; choices: {', '.join(SECTION_PATHS)}",
+                    code="invalid_section",
+                    exit_code=2,
+                )
+            params = {"free_text": term or ""}
+            if page is not None and page > 1:
+                params["page"] = str(page)
+            target = SECTION_PATHS[section]
+            query = term
+            found_section = section
+            request_params = params
+
+        response = self._request("GET", target, params=request_params)
+        payload = self._embedded(response, what="search")
         results = parse.normalize_search(payload)
-        return results[:limit] if limit is not None else results
+        if limit is not None:
+            results = results[:limit]
+        total_results, total_pages, current_page = parse.pagination(payload)
+        return {
+            "query": query,
+            "section": found_section,
+            "url": response.url,
+            "page": current_page if current_page is not None else (page or 1),
+            "total_results": total_results,
+            "total_pages": total_pages,
+            "results": results,
+        }
+
+    def show(self, target: str) -> dict[str, Any]:
+        url = listing_url(target, BASE_URL)
+        response = self._request("GET", url)
+        if response.status == 404:
+            raise SiteError(
+                "listing not found (it may have expired)",
+                code="not_found",
+                status=404,
+            )
+        payload = self._embedded(response, what="listing")
+        listing = parse.normalize_detail(payload)
+        if listing is None:
+            raise SiteError(
+                "listing page had no embedded listing data", code="parse_error"
+            )
+        listing["url"] = absolute_listing_url(listing.get("url"), url)
+        return listing
+
+
+def absolute_listing_url(value: Optional[str], fallback: str) -> str:
+    return value if isinstance(value, str) and value.startswith("http") else fallback

@@ -1,41 +1,58 @@
 ---
 name: xe
-description: Search www.xe.gr from the terminal and read the JSON. Use when the user asks to find something on www.xe.gr, inspect a result, or check the CLI's configuration; every command supports --json.
+description: Search xe.gr (Χρυσή Ευκαιρία) car and property classifieds from the terminal and read the JSON. Use when the user asks to find cars or homes/properties for sale or rent on xe.gr, inspect a listing, or check the CLI configuration; every command supports --json.
 ---
 
 # xe
 
-`xe` is an agent-first CLI for [www.xe.gr](https://www.xe.gr). It never prompts: pass
-flags or environment variables, read one JSON document, and branch on the exit code.
+`xe` is an agent-first, read-only CLI for [xe.gr](https://www.xe.gr). It never
+prompts and needs no login: pass flags, read one JSON document, branch on the
+exit code.
 
 ## Commands
 
 ```bash
-xe search "widget" -n 10 --json
+xe search "toyota corolla" --section automoto -n 5 --json
+xe search "athina" --section property --page 2 -n 10 --json
+xe search --url "https://www.xe.gr/automoto/aytokinhta?free_text=toyota&price_from=5000" --json
+xe show "https://www.xe.gr/automoto/d/aytokinhta/<uuid>/audi-a3-khfisia" --json
 xe info --json
 ```
 
-<!-- Add account/cart/orders commands here once implemented. -->
+- `--section automoto|property` (default `automoto`). `--page` is 1-based.
+- `search --url` replays a pasted xe.gr results URL including its filters;
+  do not combine it with a query word.
+- `show` takes the `url` from a search result (full URL or site path). A bare
+  listing UUID does not resolve on xe.gr.
 
 ## Reading the JSON
 
-- `search` → `{ok, command, query, count, results: [{id, name, price, unit, available, url}]}`.
-  `count` equals `results.length`. `price` is a number or `null`; `id` is the stable
-  identifier to use in later commands.
-- `info` → `{ok, base_url, config_dir, cookie_file, has_saved_cookies, version, user_agent}`.
-  No network call.
-- Errors are `{"ok": false, "error": {code, message, details?}}`; exit codes are 0
-  success, 1 runtime/parse, 2 usage, 3 login required, 4 network, 130 interrupted.
+- `search` → `{ok, command, query, section, url, page, total_results,
+  total_pages, count, results: [{id, title, item_type, price, price_text, url,
+  address, date, is_commercial, details}]}`. `count` equals `results.length`;
+  `price` is a number in euro or `null`; Greek price text is kept in
+  `price_text`. `details` holds section scalars when present (e.g. automoto
+  `mileage_km`, `registration_year`; property `bedrooms`, `area`).
+- `show` → `{ok, command, listing: {…, description, images, characteristics,
+  locality, region, postal_code, company_title, details}}`.
+- `info` → `{ok, base_url, config_dir, cookie_file, has_saved_cookies, version,
+  user_agent}`. No network call.
+- Errors are `{"ok": false, "error": {code, message, details?}}`; exit codes
+  are 0 success (including zero results), 1 runtime/parse/not-found, 2 usage,
+  3 login required (reserved), 4 network/upstream, 130 interrupted.
 
 ## Rules for assistants
 
-- Use `--json` and parse stdout; do not scrape the table.
-- Do not invent prices, stock, availability, or dates. A missing field is `null`.
-- A blank search is a usage error (exit 2); retry with a real term.
-- If exit 3 appears, the site needs a login; ask the user to run the login command rather
-  than collecting credentials.
-- Never print cookies, session files, or account data.
-- Respect the site: a handful of searches per request, no bulk scraping, no checkout.
+- Use `--json` and parse stdout; do not scrape the human table.
+- Do not invent prices, availability, dates, or ids. Missing is `null`.
+- Preserve Greek text as-is (UTF-8).
+- Search first, then `show` the chosen result's `url`. Confirm the exact
+  listing with the user before reporting details as fact.
+- Jobs and the general marketplace load via JavaScript — unsupported; say so
+  instead of guessing. Use `search --url` for filtered automoto/property.
+- One request per command. Do not bulk-scrape; `robots.txt` disallows crawlers
+  on these paths, this tool is for user-invoked searches only.
+- Never print cookies or config files. Seller e-mails are trimmed by the CLI.
 
 ## Install
 
@@ -43,4 +60,5 @@ xe info --json
 pipx install .
 ```
 
-State lives in `~/.config/xe-cli/` (override `XE_CONFIG_DIR`).
+State lives in `~/.config/xe-cli/` (override `XE_CONFIG_DIR`); no command
+currently writes cookies.
