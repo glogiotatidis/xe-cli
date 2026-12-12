@@ -17,6 +17,7 @@ xe search "αθήνα" --section property --page 2 -n 10 --json
 xe search --url "https://www.xe.gr/automoto/aytokinhta?free_text=toyota&price_from=5000" --json
 xe search "yamaha" --section moto -n 5 --json   # motorcycles
 xe search "EVRESIS" --section professionals -n 5 --json
+xe search "EVRESIS" --section professionals --zipcode 10431 -n 5 --json   # or --city "Αθήνα"
 xe show "https://www.xe.gr/automoto/d/aytokinhta/<uuid>/audi-a3-khfisia" --json
 xe info --json
 ```
@@ -28,6 +29,10 @@ xe info --json
   Property `free_text` matches Greek words — `αθήνα`, not `athina`.
 - `search --url` replays a pasted xe.gr results URL including its filters;
   do not combine it with a query word.
+- Professionals location: `--city "Αθήνα"` or `--zipcode 10431` (one only,
+  keyword search only) resolves the place server-side
+  (`geo_place_id` in the JSON; `place_not_found` exit 1 if no match) and
+  counts as 2 requests against the budget below.
 - `show` takes the `url` from a search result (full URL or site path). A bare
   listing UUID does not resolve on xe.gr.
 

@@ -133,6 +133,22 @@ def _base(row: dict[str, Any]) -> Optional[dict[str, Any]]:
     }
 
 
+def first_place_id(payload: Any) -> Optional[str]:
+    """First place_id from a /services/places/autocomplete?query=… payload.
+
+    Shape (replay-verified): [{"main_text": "104 31", "secondary_text":
+    "Αθήνα, Ελλάδα", "place_id": "ChIJ…", "name": "104 31, Αθήνα, Ελλάδα"}].
+    """
+    if not isinstance(payload, list):
+        return None
+    for item in payload:
+        if isinstance(item, dict):
+            place_id = clean(item.get("place_id"))
+            if place_id:
+                return place_id
+    return None
+
+
 def normalize_search(payload: Any) -> list[dict[str, Any]]:
     """Normalize an embedded results payload into the public result shape."""
     rows = payload.get("results") if isinstance(payload, dict) else payload

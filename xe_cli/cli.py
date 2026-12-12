@@ -94,6 +94,21 @@ def cmd_search(args: argparse.Namespace) -> int:
         raise UsageError("--limit must be at least 1", code="invalid_limit")
     if args.page is not None and args.page < 1:
         raise UsageError("--page must be at least 1", code="invalid_page")
+    city = (getattr(args, "city", None) or "").strip() or None
+    zipcode = (getattr(args, "zipcode", None) or "").strip() or None
+    if city and zipcode:
+        raise UsageError(
+            "pass either --city or --zipcode, not both", code="invalid_location"
+        )
+    if (city or zipcode) and (url or args.section != "professionals"):
+        raise UsageError(
+            "--city/--zipcode only apply to --section professionals keyword search",
+            code="invalid_location",
+        )
+    if zipcode and not (zipcode.isdigit() and 3 <= len(zipcode) <= 5):
+        raise UsageError(
+            "--zipcode must be 3-5 digits", code="invalid_zipcode"
+        )
 
     client = build_client(args)
     try:
@@ -103,6 +118,8 @@ def cmd_search(args: argparse.Namespace) -> int:
             url=url,
             page=args.page,
             limit=args.limit,
+            city=city,
+            zipcode=zipcode,
         )
     finally:
         client.close()
@@ -117,6 +134,7 @@ def cmd_search(args: argparse.Namespace) -> int:
         "page": found["page"],
         "total_results": found["total_results"],
         "total_pages": found["total_pages"],
+        "geo_place_id": found.get("geo_place_id"),
         "count": len(results),
         "results": results,
     }
@@ -233,6 +251,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     search.add_argument(
         "--page", type=int, default=None, metavar="N", help="1-based page"
+    )
+    search.add_argument(
+        "--city", metavar="CITY",
+        help="professionals only: city/area name (resolved to a place)",
+    )
+    search.add_argument(
+        "--zipcode", "--zip", dest="zipcode", metavar="ZIP",
+        help="professionals only: postal code, 3-5 digits",
     )
     search.add_argument(
         "-n", "--limit", type=int, default=10, help="max results (default: 10)"

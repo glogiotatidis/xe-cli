@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from unittest import mock
 
+import pytest
+
 
 from xe_cli import cli
 
@@ -90,7 +92,8 @@ def test_search_is_json_when_piped(capsys):
     with mock.patch.object(cli, "build_client", return_value=client):
         assert cli.main(["search", "widget", "-n", "1"]) == 0
     client.search.assert_called_once_with(
-        "widget", section="automoto", url=None, page=None, limit=1
+        "widget", section="automoto", url=None, page=None, limit=1,
+        city=None, zipcode=None,
     )
     client.close.assert_called_once()
     document = json.loads(capsys.readouterr().out)
@@ -155,8 +158,46 @@ def test_moto_section_passes_through_and_infers_from_url():
     with mock.patch.object(cli, "build_client", return_value=client):
         assert cli.main(["search", "yamaha", "--section", "moto", "--json"]) == 0
     client.search.assert_called_once_with(
-        "yamaha", section="moto", url=None, page=None, limit=10
+        "yamaha", section="moto", url=None, page=None, limit=10,
+        city=None, zipcode=None,
     )
+
+
+def test_professionals_zipcode_passes_through(capsys):
+    client = mock.Mock()
+    client.search.return_value = {
+        "query": "EVRESIS", "section": "professionals",
+        "url": "https://www.xe.gr/professionals/results?free_text=EVRESIS",
+        "page": 1, "total_results": 1, "total_pages": None,
+        "geo_place_id": "ChIJxQHS_i-9oRQRkAdtIDC9ABw", "results": [],
+    }
+    with mock.patch.object(cli, "build_client", return_value=client):
+        assert cli.main([
+            "search", "EVRESIS", "--section", "professionals",
+            "--zipcode", "10431", "--json",
+        ]) == 0
+    client.search.assert_called_once_with(
+        "EVRESIS", section="professionals", url=None, page=None, limit=10,
+        city=None, zipcode="10431",
+    )
+    document = json.loads(capsys.readouterr().out)
+    assert document["geo_place_id"] == "ChIJxQHS_i-9oRQRkAdtIDC9ABw"
+
+
+@pytest.mark.parametrize(
+    "argv,code",
+    [
+        (["search", "x", "--section", "professionals", "--zipcode", "12a45", "--json"], "invalid_zipcode"),
+        (["search", "x", "--section", "professionals", "--zipcode", "12", "--json"], "invalid_zipcode"),
+        (["search", "x", "--section", "professionals", "--city", "Αθήνα", "--zipcode", "10431", "--json"], "invalid_location"),
+        (["search", "x", "--section", "automoto", "--zipcode", "10431", "--json"], "invalid_location"),
+        (["search", "--url", "https://www.xe.gr/professionals/results", "--city", "Αθήνα", "--json"], "invalid_location"),
+    ],
+)
+def test_location_flag_validation(argv, code, capsys):
+    assert cli.main(argv) == 2
+    document = json.loads(capsys.readouterr().out)
+    assert document["error"]["code"] == code
 
 
 def test_listing_url_quotes_greek_path_and_rejects_bare_id():

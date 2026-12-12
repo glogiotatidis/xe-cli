@@ -180,6 +180,22 @@ def test_moto_result_shape():
     assert results[0]["details"]["registration_year"] == 2020
 
 
+def test_first_place_id_from_autocomplete_payload():
+    payload = [
+        {
+            "main_text": "104 31",
+            "secondary_text": "Αθήνα, Ελλάδα",
+            "place_id": "ChIJxQHS_i-9oRQRkAdtIDC9ABw",
+            "name": "104 31, Αθήνα, Ελλάδα",
+        }
+    ]
+    assert parse.first_place_id(payload) == "ChIJxQHS_i-9oRQRkAdtIDC9ABw"
+    assert parse.first_place_id([]) is None
+    assert parse.first_place_id([{"name": "no id"}]) is None
+    assert parse.first_place_id({"place_id": "x"}) is None
+    assert parse.first_place_id(None) is None
+
+
 def test_missing_payloads_are_empty_not_errors():
     assert parse.normalize_search(None) == []
     assert parse.normalize_search({"results": None}) == []

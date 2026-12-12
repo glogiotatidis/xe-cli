@@ -22,7 +22,8 @@ volume escalates xe.gr's WAF fingerprint scoring (cars still work).
 
 ```bash
 xe search "toyota corolla" --section automoto -n 5
-xe search "athina" --section property -n 5 --json
+xe search "αθήνα" --section property -n 5 --json
+xe search "EVRESIS" --section professionals --zipcode 10431 -n 5 --json
 xe show "https://www.xe.gr/automoto/d/aytokinhta/<uuid>/audi-a3-khfisia"
 xe info --json
 ```
@@ -34,7 +35,7 @@ the default output.
 
 | Command | What it does |
 |---|---|
-| `xe search QUERY [--section automoto\|moto\|property\|professionals] [--page N] [-n N]` | keyword search (`free_text`) |
+| `xe search QUERY [--section automoto\|moto\|property\|professionals] [--page N] [-n N] [--city CITY\|--zipcode ZIP]` | keyword search (`free_text`); `--city`/`--zipcode` professionals only |
 | `xe search --url URL [--page N] [-n N]` | search a pasted xe.gr results URL (filters included) |
 | `xe show URL_OR_PATH` | one listing detail |
 | `xe info` | base URL, config dir, version; no network |
@@ -61,6 +62,7 @@ the default output.
   "page": 1,
   "total_results": 132,
   "total_pages": 4,
+  "geo_place_id": null,
   "count": 1,
   "results": [
     {
@@ -123,6 +125,7 @@ only a total count):
   "page": 1,
   "total_results": 1,
   "total_pages": null,
+  "geo_place_id": null,
   "count": 1,
   "results": [
     {
@@ -170,7 +173,8 @@ e-mail/account ids in the page data are trimmed, never returned.
 | 130 | interrupted |
 
 Error codes: `invalid_query`, `invalid_section`, `invalid_url`,
-`invalid_page`, `invalid_limit`, `network_error`, `upstream_status`,
+`invalid_page`, `invalid_limit`, `invalid_location`, `invalid_zipcode`,
+`place_not_found`, `network_error`, `upstream_status`,
 `parse_error`, `not_found`, `internal_error`.
 
 ## Auth, state, and what mutates
@@ -204,6 +208,13 @@ Error codes: `invalid_query`, `invalid_section`, `invalid_url`,
   `/express/search` is only a homepage slider). Use   `search --url` with an automoto/moto/property/professionals results URL for filtered searches.
 - Motorcycles are `--section moto` (`/automoto/mhchanes?free_text=…`,
   `item_type: "moto"`), same embedded-JSON contract as cars.
+- Professionals location: `--city`/`--zipcode` (mutually exclusive,
+  professionals keyword search only) resolve via
+  `/services/places/autocomplete?query=…` to a `place_id`, then search with
+  `geo_place_id=…&distance=5000` — the exact flow of the site's location box
+  (browser-verified; a zipcode in `free_text` or `area=` does not work).
+  Costs one extra autocomplete request; the resolved id is returned as
+  `geo_place_id` (`null` when no location was given).
 - `robots.txt` disallows crawlers on `/search`, `/automoto/…` results, etc.
   This CLI is user-invoked, one request per command, at human pace — not a
   crawler. Do not bulk-scrape with it.

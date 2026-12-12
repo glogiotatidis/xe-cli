@@ -109,6 +109,18 @@ def test_live_professionals_search_and_show():
     assert detail["listing"]["title"] == first["title"]
 
 
+def test_live_professionals_zipcode_search():
+    # EVRESIS is listed in Αθήνα (Ομόνοια), within 5km of postal code 10431.
+    code, document = _run(
+        "search", "EVRESIS", "--section", "professionals",
+        "--zipcode", "10431", "-n", "3",
+    )
+    assert code == 0, document
+    results = _assert_search(document, section="professionals")
+    assert document["geo_place_id"]
+    assert any(row["title"] == "EVRESIS" for row in results)
+
+
 def test_live_jobs_still_unsupported():
     # Sentinel: jobs loads via JavaScript (no embedded data). If this starts
     # succeeding, jobs support landed — remove this test and add a real one.

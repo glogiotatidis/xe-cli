@@ -199,6 +199,36 @@ class Client:
             )
         return payload
 
+    def _resolve_place_id(self, location_text: str) -> str:
+        """Resolve a city/zipcode to a Google place_id via xe.gr autocomplete.
+
+        Mirrors the professionals UI (browser-verified): the location box
+        resolves through /services/places/autocomplete?query=… and submits
+        geo_place_id + distance=5000.
+        """
+        response = self._request(
+            "GET", "/services/places/autocomplete", params={"query": location_text}
+        )
+        if response.status >= 400:
+            raise SiteError(
+                f"place lookup returned HTTP {response.status}",
+                code="upstream_status",
+                exit_code=4,
+                status=response.status,
+            )
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise SiteError(
+                "place lookup returned a non-JSON response", code="parse_error"
+            ) from exc
+        place_id = parse.first_place_id(payload)
+        if place_id is None:
+            raise SiteError(
+                f"no place matches {location_text!r}", code="place_not_found"
+            )
+        return place_id
+
     def search(
         self,
         term: Optional[str] = None,
@@ -207,9 +237,25 @@ class Client:
         url: Optional[str] = None,
         page: Optional[int] = None,
         limit: Optional[int] = None,
+        city: Optional[str] = None,
+        zipcode: Optional[str] = None,
     ) -> dict[str, Any]:
         """Keyword search, or a pasted results URL with its filters intact."""
         from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+        geo_place_id: Optional[str] = None
+        if (city or zipcode) and (url or section != "professionals"):
+            raise SiteError(
+                "--city/--zipcode only apply to --section professionals keyword search",
+                code="invalid_location",
+                exit_code=2,
+            )
+        if city and zipcode:
+            raise SiteError(
+                "pass either --city or --zipcode, not both",
+                code="invalid_location",
+                exit_code=2,
+            )
 
         if url:
             parts = urlsplit(url.strip())
@@ -247,6 +293,10 @@ class Client:
                     exit_code=2,
                 )
             params = {"free_text": term or ""}
+            if city or zipcode:
+                geo_place_id = self._resolve_place_id(zipcode or city or "")
+                params["geo_place_id"] = geo_place_id
+                params["distance"] = "5000"
             if page is not None and page > 1:
                 params["page"] = str(page)
             target = SECTION_PATHS[section]
@@ -274,6 +324,7 @@ class Client:
                 "page": page or 1,
                 "total_results": parse.professionals_total(response.text),
                 "total_pages": None,
+                "geo_place_id": geo_place_id,
                 "results": results,
             }
         if payload is None:
@@ -293,6 +344,7 @@ class Client:
             "page": current_page if current_page is not None else (page or 1),
             "total_results": total_results,
             "total_pages": total_pages,
+            "geo_place_id": geo_place_id,
             "results": results,
         }
 
