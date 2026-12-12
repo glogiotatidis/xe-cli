@@ -108,21 +108,27 @@ def cmd_search(args: argparse.Namespace) -> int:
         client.close()
 
     results = found["results"]
-    return _emit(
-        {
-            "ok": True,
-            "command": "search",
-            "query": found["query"],
-            "section": found["section"],
-            "url": found["url"],
-            "page": found["page"],
-            "total_results": found["total_results"],
-            "total_pages": found["total_pages"],
-            "count": len(results),
-            "results": results,
-        },
-        args,
-    )
+    document = {
+        "ok": True,
+        "command": "search",
+        "query": found["query"],
+        "section": found["section"],
+        "url": found["url"],
+        "page": found["page"],
+        "total_results": found["total_results"],
+        "total_pages": found["total_pages"],
+        "count": len(results),
+        "results": results,
+    }
+    # Zero keyword hits usually means the wrong vertical (default is cars):
+    # say so in-band instead of leaving a bare empty result set.
+    if not results and not url and found["section"] in ("automoto", "property"):
+        other = "property" if found["section"] == "automoto" else "automoto"
+        document["hint"] = (
+            f"no matches in section {found['section']!r}; "
+            f"retry with --section {other}"
+        )
+    return _emit(document, args)
 
 
 def cmd_show(args: argparse.Namespace) -> int:
@@ -154,8 +160,10 @@ def _render(document: dict[str, Any]) -> str:
     if command == "search":
         lines = [
             f"{document['count']} results for {document.get('query')!r} "
-            f"(total: {document.get('total_results')})"
+            f"(section: {document.get('section')}, total: {document.get('total_results')})"
         ]
+        if document.get("hint"):
+            lines.append(f"hint: {document['hint']}")
         for row in document["results"]:
             lines.append(
                 f"{(row.get('price_text') or '-'):>12}  "

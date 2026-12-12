@@ -99,6 +99,24 @@ def test_search_is_json_when_piped(capsys):
     assert document["count"] == len(document["results"]) == 1
 
 
+def test_zero_results_hint_suggests_other_section(capsys):
+    client = mock.Mock()
+    client.search.return_value = {
+        "query": "χαλάνδρι διαμέρισμα",
+        "section": "automoto",
+        "url": "https://www.xe.gr/automoto/aytokinhta?free_text=x",
+        "page": 1,
+        "total_results": 0,
+        "total_pages": 0,
+        "results": [],
+    }
+    with mock.patch.object(cli, "build_client", return_value=client):
+        assert cli.main(["search", "χαλάνδρι διαμέρισμα", "--json"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["count"] == 0 and document["ok"] is True
+    assert "property" in document["hint"]
+
+
 def test_show_is_json_when_piped(capsys):
     client = mock.Mock()
     client.show.return_value = {

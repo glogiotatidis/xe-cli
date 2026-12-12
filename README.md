@@ -117,8 +117,10 @@ Errors (stdout in JSON mode, stderr otherwise):
 Rules: `count` equals `len(results)`; missing values are `null`; prices are
 numbers (euro) parsed from the site's Greek format (`24.000 €` → `24000.0`);
 the site's Greek text is preserved as UTF-8. Zero results is success
-(`count: 0`, exit 0). Seller e-mail/account ids in the page data are trimmed,
-never returned.
+(`count: 0`, exit 0) and, for keyword searches, carries a `hint` suggesting
+the other `--section` (the default section is `automoto`/cars, so a property
+query without `--section property` legitimately returns 0). Seller
+e-mail/account ids in the page data are trimmed, never returned.
 
 ## Exit codes
 

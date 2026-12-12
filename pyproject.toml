@@ -10,6 +10,10 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 
+# Same dev deps for `uv run pytest` (uv syncs dependency-groups by default).
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
 [project.scripts]
 xe = "xe_cli.cli:main"
 
