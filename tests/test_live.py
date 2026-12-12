@@ -60,17 +60,26 @@ def test_live_cars_search():
     _assert_search(document, section="automoto")
 
 
-def test_live_property_search():
+def test_live_property_search_and_show():
     code, document = _run("search", PROPERTY_TERM, "--section", "property", "-n", "3")
     assert code == 0, document
-    _assert_search(document, section="property")
+    first = _assert_search(document, section="property")[0]
+    code, detail = _run("show", first["url"])
+    assert code == 0, detail
+    assert detail["listing"]["id"] == first["id"]
+    assert detail["listing"]["price"] == first["price"]
 
 
-def test_live_motorcycles_search():
+def test_live_motorcycles_search_and_show():
     code, document = _run("search", MOTO_TERM, "--section", "moto", "-n", "3")
     assert code == 0, document
     results = _assert_search(document, section="moto")
     assert any(row["item_type"] == "moto" for row in results)
+    first = results[0]
+    code, detail = _run("show", first["url"])
+    assert code == 0, detail
+    assert detail["listing"]["id"] == first["id"]
+    assert detail["listing"]["item_type"] == "moto"
 
 
 def test_live_show_detail_matches_search_result():

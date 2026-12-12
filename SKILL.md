@@ -22,7 +22,9 @@ xe info --json
 ```
 
 - `--section automoto|moto|property|professionals` (default `automoto`). `--page` is 1-based.
-  Professionals results have no price; `details` carries `specialties`/`bio`.
+  Professionals results have no price (`total_pages: null`); `details`
+  carries `specialties`/`bio`. Moto results are cars-shaped with
+  `item_type: "moto"`.
   Property `free_text` matches Greek words — `αθήνα`, not `athina`.
 - `search --url` replays a pasted xe.gr results URL including its filters;
   do not combine it with a query word.

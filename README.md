@@ -80,7 +80,7 @@ the default output.
 ```
 
 With `--url`, `query` is `null` and `section` is inferred from the path
-(`automoto`/`property`), else `null`.
+(`automoto`/`moto`/`property`/`professionals`), else `null`.
 
 `show`:
 
@@ -107,6 +107,37 @@ With `--url`, `query` is `null` and `section` is inferred from the path
     "details": {"mileage_km": "19.800 χλμ", "registration_year": 2023, "manufacturer": "Lexus"},
     "characteristics": []
   }
+}
+```
+
+Professionals results (no price; `total_pages` is `null` — the page exposes
+only a total count):
+
+```json
+{
+  "ok": true,
+  "command": "search",
+  "query": "EVRESIS",
+  "section": "professionals",
+  "url": "https://www.xe.gr/professionals/results?free_text=EVRESIS",
+  "page": 1,
+  "total_results": 1,
+  "total_pages": null,
+  "count": 1,
+  "results": [
+    {
+      "id": "e5ef6b23-6b30-40a9-8321-05e8d7d4047a",
+      "title": "EVRESIS",
+      "item_type": "professional",
+      "price": null,
+      "price_text": null,
+      "url": "https://www.xe.gr/professionals/results/e5ef6b23-…",
+      "address": "Αθήνα (Ομόνοια)",
+      "date": null,
+      "is_commercial": null,
+      "details": {"specialties": ["Γηροκόμοι"], "bio": "Η φροντίδα ενός ηλικιωμένου…"}
+    }
+  ]
 }
 ```
 

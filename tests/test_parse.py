@@ -143,6 +143,43 @@ def test_professional_detail_shape():
     assert listing["details"]["specialties"] == ["Γηροκόμοι"]
 
 
+def test_property_detail_shape():
+    listing = parse.normalize_detail(_payload("property_detail.html"))
+    assert listing is not None
+    assert listing["title"] == "Διαμέρισμα 125 τ.μ."
+    assert listing["price"] == 2590.0
+    assert listing["item_type"] == "residence"
+    assert listing["address"] == "Ελληνικό (Άνω Ελληνικό)"
+    assert listing["details"]["bedrooms"] == 3
+    assert listing["details"]["bathrooms"] == 2
+    assert listing["details"]["construction_year"] == 2008
+    assert listing["details"]["area"] == "125 τ.μ."
+    assert listing["details"]["transaction_type"] == "RENT"
+    assert listing["url"].startswith("https://www.xe.gr/property/d/")
+
+
+def test_moto_result_shape():
+    results = parse.normalize_search(
+        {
+            "results": [
+                {
+                    "id": "m1",
+                    "title": "Yamaha Tracer",
+                    "item_type": "moto",
+                    "price": "5.990 €",
+                    "url": "https://www.xe.gr/automoto/d/mhchanes/m1/yamaha-tracer",
+                    "mileage_km": "10.000 χλμ",
+                    "registration_year": 2020,
+                }
+            ]
+        }
+    )
+    assert len(results) == 1
+    assert results[0]["item_type"] == "moto"
+    assert results[0]["price"] == 5990.0
+    assert results[0]["details"]["registration_year"] == 2020
+
+
 def test_missing_payloads_are_empty_not_errors():
     assert parse.normalize_search(None) == []
     assert parse.normalize_search({"results": None}) == []
