@@ -1,0 +1,28 @@
+[project]
+name = "xe-cli"
+version = "0.1.0"
+description = "xe.gr (Xrysi Eukairia) classifieds search in the terminal: cars and property, read-only"
+readme = "README.md"
+requires-python = ">=3.10"
+# Stdlib-only by default. Add httpx/beautifulsoup4 only for complex HTML.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+xe = "xe_cli.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["xe_cli*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = [
+    "live: hits www.xe.gr; needs network and XE_LIVE=1",
+]
