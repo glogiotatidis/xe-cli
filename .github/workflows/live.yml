@@ -28,12 +28,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
-      - name: Require a live search term
-        env:
-          LIVE_TERM: ${{ vars.XE_LIVE_TERM }}
-        run: test -n "$LIVE_TERM" || { echo "set the repository variable XE_LIVE_TERM"; exit 1; }
       - name: Live smoke tests
+        # Terms default in tests/test_live.py; repo vars XE_LIVE_TERM /
+        # XE_LIVE_PROPERTY_TERM optionally override cars/property terms.
         env:
           XE_LIVE: "1"
           XE_LIVE_TERM: ${{ vars.XE_LIVE_TERM }}
+          XE_LIVE_PROPERTY_TERM: ${{ vars.XE_LIVE_PROPERTY_TERM }}
         run: pytest -q -m live

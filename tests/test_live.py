@@ -1,6 +1,9 @@
-"""Live smoke test. Opt in with XE_LIVE=1 and a real search term.
+"""Live smoke tests, one per vertical. Opt in with XE_LIVE=1.
 
-    XE_LIVE=1 XE_LIVE_TERM="widget" pytest -m live
+    XE_LIVE=1 pytest -m live
+
+Default terms are broad enough to always hit; override with XE_LIVE_TERM
+(cars) / XE_LIVE_PROPERTY_TERM (property). Read-only, <=3 results per call.
 """
 
 from __future__ import annotations
@@ -12,33 +15,80 @@ import sys
 
 import pytest
 
-TERM = os.environ.get("XE_LIVE_TERM", "")
-
 pytestmark = [
     pytest.mark.live,
     pytest.mark.skipif(
-        os.environ.get("XE_LIVE") != "1" or not TERM,
-        reason="set XE_LIVE=1 and XE_LIVE_TERM",
+        os.environ.get("XE_LIVE") != "1", reason="set XE_LIVE=1"
     ),
 ]
 
+CARS_TERM = os.environ.get("XE_LIVE_TERM") or "toyota"
+PROPERTY_TERM = os.environ.get("XE_LIVE_PROPERTY_TERM") or "αθήνα"
+MOTO_URL = "https://www.xe.gr/automoto/mhchanes?free_text=yamaha"
+JOBS_URL = "https://www.xe.gr/εργασία/θέσεις-εργασίας?free_text=python"
 
-def test_search_schema():
+
+def _run(*args: str) -> tuple[int, dict]:
     completed = subprocess.run(
-        [sys.executable, "-m", "xe_cli", "search", TERM, "--json", "-n", "3"],
+        [sys.executable, "-m", "xe_cli", *args, "--json"],
         capture_output=True,
         text=True,
         timeout=120,
     )
-    assert completed.returncode == 0, completed.stderr
-    document = json.loads(completed.stdout)
-    assert document["ok"] is True
+    return completed.returncode, json.loads(completed.stdout)
+
+
+def _assert_search(document: dict, *, section: str) -> list[dict]:
+    assert document["ok"] is True, document
     assert document["command"] == "search"
+    assert document["section"] == section, document
     assert document["count"] == len(document["results"])
     assert 1 <= document["count"] <= 3
+    assert document["total_results"] >= document["count"]
     assert len({row["id"] for row in document["results"]}) == document["count"]
     for row in document["results"]:
         assert row["id"]
         assert row["title"]
-        assert row["url"].startswith("http")
+        assert row["url"].startswith("https://www.xe.gr/")
         assert row["price"] is None or isinstance(row["price"], (int, float))
+    return document["results"]
+
+
+def test_live_cars_search():
+    code, document = _run("search", CARS_TERM, "--section", "automoto", "-n", "3")
+    assert code == 0, document
+    _assert_search(document, section="automoto")
+
+
+def test_live_property_search():
+    code, document = _run("search", PROPERTY_TERM, "--section", "property", "-n", "3")
+    assert code == 0, document
+    _assert_search(document, section="property")
+
+
+def test_live_motorcycles_search():
+    code, document = _run("search", "--url", MOTO_URL, "-n", "3")
+    assert code == 0, document
+    results = _assert_search(document, section="automoto")
+    assert any(row["item_type"] == "moto" for row in results)
+
+
+def test_live_show_detail_matches_search_result():
+    code, document = _run("search", CARS_TERM, "--section", "automoto", "-n", "1")
+    assert code == 0, document
+    first = _assert_search(document, section="automoto")[0]
+    code, detail = _run("show", first["url"])
+    assert code == 0, detail
+    listing = detail["listing"]
+    assert listing["id"] == first["id"]
+    assert listing["price"] == first["price"]
+    assert listing["url"] == first["url"]
+
+
+def test_live_jobs_still_unsupported():
+    # Sentinel: jobs loads via JavaScript (no embedded data). If this starts
+    # succeeding, jobs support landed — remove this test and add a real one.
+    code, document = _run("search", "--url", JOBS_URL, "-n", "3")
+    assert code != 0, document
+    assert document["ok"] is False
+    assert document["error"]["code"] in ("parse_error", "upstream_status")

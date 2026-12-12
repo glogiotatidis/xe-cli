@@ -186,6 +186,11 @@ pytest                                   # offline; no network
 XE_LIVE=1 pytest -m live                 # real site, read-only
 ```
 
+Live tests cover cars, property, and motorcycles (via `--url`), chain
+`search → show`, and assert jobs stays unsupported. A daily GitHub Actions
+cron (`.github/workflows/live.yml`, 04:17 UTC) runs them; set repo var
+`XE_RUNNER` to a self-hosted runner if GitHub datacenter IPs get blocked.
+
 ## Security
 
 - `*.har`, `cookies.json`, `session.json`, `config.json`, `.env` are git-ignored.
