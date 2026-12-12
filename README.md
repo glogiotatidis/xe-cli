@@ -7,11 +7,16 @@ per command, stable exit codes, no prompts.
 ## Install
 
 ```bash
-pipx install .
+pipx install ".[impersonate]"   # recommended: see WAF note below
 # or from a checkout
-python -m venv .venv && . .venv/bin/pip install -e ".[dev]"
+python -m venv .venv && . .venv/bin/pip install -e ".[dev,impersonate]"
 xe --version
 ```
+
+The `impersonate` extra (curl-cffi) is only a fallback: stdlib transport is
+tried first, and a 403 is retried once with browser TLS impersonation.
+Without it, property search can start returning HTTP 403 after request
+volume escalates xe.gr's WAF fingerprint scoring (cars still work).
 
 ## Quickstart
 
@@ -164,6 +169,10 @@ Error codes: `invalid_query`, `invalid_section`, `invalid_url`,
 - `robots.txt` disallows crawlers on `/search`, `/automoto/…` results, etc.
   This CLI is user-invoked, one request per command, at human pace — not a
   crawler. Do not bulk-scrape with it.
+- `/property/*` returns HTTP 403 to stdlib/curl TLS fingerprints once WAF
+  scoring escalates (replay-verified 2026-12-12); curl-cffi Chrome/Firefox
+  impersonation returns 200. `_http.py` retries a 403 once, impersonated,
+  when the `impersonate` extra is installed. Cookies do not help.
 
 ## Layout
 

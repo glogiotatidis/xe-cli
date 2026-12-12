@@ -9,10 +9,14 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+# Browser TLS impersonation fallback for xe.gr's WAF (403 on /property/*
+# with stdlib fingerprint). Stdlib is tried first; see xe_cli/_http.py.
+impersonate = ["curl-cffi>=0.7"]
 
 # Same dev deps for `uv run pytest` (uv syncs dependency-groups by default).
+# curl-cffi included so a checkout (`uv run xe ...`) gets the fallback too.
 [dependency-groups]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "curl-cffi>=0.7"]
 
 [project.scripts]
 xe = "xe_cli.cli:main"

@@ -26,6 +26,36 @@ class TransportError(RuntimeError):
     """The request never produced an HTTP response."""
 
 
+def _curl_cffi_request(
+    method: str,
+    url: str,
+    *,
+    headers: dict[str, str],
+    data: Optional[bytes],
+    timeout: float,
+    cookies: dict[str, str],
+) -> "Response":
+    """One browser-impersonated request (xe.gr WAF scores TLS fingerprints).
+
+    Proven necessary 2026-12-12: urllib/curl get HTTP 403 on /property/*
+    (after request volume escalates scoring) while curl-cffi impersonating
+    Chrome/Firefox returns 200. Lazy import: stdlib stays the default and
+    this is only used as a 403 fallback when the extra is installed.
+    """
+    from curl_cffi import requests as cffi_requests  # type: ignore[import-not-found]
+
+    raw = cffi_requests.request(
+        method,
+        url,
+        headers=headers,
+        data=data,
+        timeout=timeout,
+        cookies=cookies,
+        impersonate="chrome",
+    )
+    return Response(raw.status_code, dict(raw.headers), raw.text, str(raw.url))
+
+
 class Response:
     __slots__ = ("status", "headers", "text", "url")
 
@@ -78,6 +108,73 @@ class Session:
         return urllib.request.build_opener(*handlers)
 
     def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: Optional[dict[str, Any]] = None,
+        json_body: Any = None,
+        form: Optional[dict[str, Any]] = None,
+        headers: Optional[dict[str, str]] = None,
+        follow_redirects: bool = True,
+    ) -> Response:
+        response = self._request_once(
+            method,
+            url,
+            params=params,
+            json_body=json_body,
+            form=form,
+            headers=headers,
+            follow_redirects=follow_redirects,
+        )
+        if response.status == 403:
+            fallback = self._impersonated(
+                method,
+                url,
+                params=params,
+                json_body=json_body,
+                form=form,
+                headers=headers,
+            )
+            if fallback is not None and fallback.status != 403:
+                return fallback
+        return response
+
+    def _impersonated(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: Optional[dict[str, Any]],
+        json_body: Any,
+        form: Optional[dict[str, Any]],
+        headers: Optional[dict[str, str]],
+    ) -> Optional[Response]:
+        if params:
+            query = urllib.parse.urlencode(params, doseq=True)
+            url = f"{url}{'&' if '?' in url else '?'}{query}"
+        data: Optional[bytes] = None
+        hdrs = {"User-Agent": UA, "Accept": "application/json, text/plain, */*"}
+        if json_body is not None:
+            data = json.dumps(json_body, ensure_ascii=False).encode()
+            hdrs["Content-Type"] = "application/json"
+        elif form is not None:
+            data = urllib.parse.urlencode(form, doseq=True).encode()
+            hdrs["Content-Type"] = "application/x-www-form-urlencoded"
+        hdrs.update(headers or {})
+        try:
+            return _curl_cffi_request(
+                method,
+                url,
+                headers=hdrs,
+                data=data,
+                timeout=self.timeout,
+                cookies={cookie.name: cookie.value for cookie in self.jar},
+            )
+        except Exception:  # noqa: BLE001 - extra missing/broken: keep stdlib 403
+            return None
+
+    def _request_once(
         self,
         method: str,
         url: str,
