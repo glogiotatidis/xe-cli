@@ -34,7 +34,7 @@ the default output.
 
 | Command | What it does |
 |---|---|
-| `xe search QUERY [--section automoto\|moto\|property] [--page N] [-n N]` | keyword search (`free_text`) |
+| `xe search QUERY [--section automoto\|moto\|property\|professionals] [--page N] [-n N]` | keyword search (`free_text`) |
 | `xe search --url URL [--page N] [-n N]` | search a pasted xe.gr results URL (filters included) |
 | `xe show URL_OR_PATH` | one listing detail |
 | `xe info` | base URL, config dir, version; no network |
@@ -163,11 +163,14 @@ Error codes: `invalid_query`, `invalid_section`, `invalid_url`,
 - Greek prices: `.` is the thousands separator, `,` the decimal (`1.234,56 €`).
 - `owner_email`, `account_id`, and geo coordinates appear in the embedded JSON;
   `parse.py` drops them deliberately.
-- Jobs (`/εργασία/…`), professionals (`/professionals/…`, same JS app), and the
-  general marketplace (`/search?…xe_stelexos`) load results via JavaScript
-  with no embedded data — unsupported (their bundle fetches no discoverable
-  results endpoint; `/express/search` is only a homepage slider). Use
-  `search --url` with an automoto/moto/property results URL for filtered searches.
+- Professionals (`/professionals/results`) have no embedded JSON either, but
+  tiles are server-rendered (`professional-tile-<uuid>`: name, specialty
+  chips, bio snippet, location; no price). `--section professionals` parses
+  those; `show` accepts `/professionals/results/<uuid>` URLs. Jobs
+  (`/εργασία/…`) and the general marketplace (`/search?…xe_stelexos`) load
+  results via JavaScript with no embedded data — unsupported (the
+  jobs/professionals bundle fetches no discoverable results endpoint;
+  `/express/search` is only a homepage slider). Use   `search --url` with an automoto/moto/property/professionals results URL for filtered searches.
 - Motorcycles are `--section moto` (`/automoto/mhchanes?free_text=…`,
   `item_type: "moto"`), same embedded-JSON contract as cars.
 - `robots.txt` disallows crawlers on `/search`, `/automoto/…` results, etc.
@@ -199,8 +202,8 @@ pytest                                   # offline; no network
 XE_LIVE=1 pytest -m live                 # real site, read-only
 ```
 
-Live tests cover cars, property, and motorcycles (`--section moto`), chain
-`search → show`, and assert jobs stays unsupported. A daily GitHub Actions
+Live tests cover cars, property, motorcycles (`--section moto`), and
+professionals, chain `search → show`, and assert jobs stays unsupported. A daily GitHub Actions
 cron (`.github/workflows/live.yml`, 04:17 UTC) runs them; set repo var
 `XE_RUNNER` to a self-hosted runner if GitHub datacenter IPs get blocked.
 

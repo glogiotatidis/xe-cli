@@ -224,7 +224,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     search.add_argument("query", nargs="?", default=None, help="search words")
     search.add_argument(
-        "--section", choices=["automoto", "moto", "property"], default="automoto",
+        "--section", choices=["automoto", "moto", "property", "professionals"], default="automoto",
         help="listing section (default: automoto)",
     )
     search.add_argument(

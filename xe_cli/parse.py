@@ -195,6 +195,122 @@ def _characteristics(row: dict[str, Any]) -> list[dict[str, str]]:
     return out
 
 
+_TILE_ANCHOR_RE = re.compile(r"<a\b[^>]*professional-tile\b[^>]*>", re.S)
+_TILE_ID_RE = re.compile(r'data-testid="professional-tile-([0-9a-f-]{36})"')
+_HREF_RE = re.compile(r'href="([^"]+)"')
+_FIELD_RE = {
+    key: re.compile(rf'data-testid="{re.escape(testid)}"[^>]*>\s*([^<]+)', re.S)
+    for key, testid in [
+        ("name", "professional-tile-name"),
+        ("bio", "professional-tile-bio"),
+        ("location", "professional-tile-location"),
+        ("last_published", "professional-details-last-published"),
+    ]
+}
+_CHIP_RE = re.compile(r'data-testid="professional-tile-chip-[^"]*"[^>]*>\s*([^<]+)')
+_TOTAL_RE = re.compile(r'data-testid="subtitle"[^>]*>([\d.]+)\s+διαθέσιμ')
+_UUID_RE = re.compile(r"([0-9a-f-]{36})")
+
+
+def _field(chunk: str, key: str) -> Optional[str]:
+    match = _FIELD_RE[key].search(chunk)
+    return clean(match.group(1)) if match else None
+
+
+def _specialties(chunk: str) -> list[str]:
+    seen: list[str] = []
+    for raw in _CHIP_RE.findall(chunk):
+        value = clean(raw)
+        if value and value not in seen:
+            seen.append(value)
+    return seen
+
+
+def professionals_total(page: str) -> Optional[int]:
+    match = _TOTAL_RE.search(page or "")
+    if not match:
+        return None
+    try:
+        return int(match.group(1).replace(".", ""))
+    except ValueError:
+        return None
+
+
+def normalize_professionals(page: str) -> list[dict[str, Any]]:
+    """Parse server-rendered professional tiles (no embedded JSON on this vertical)."""
+    starts = [m.start() for m in _TILE_ANCHOR_RE.finditer(page or "")]
+    results: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, start in enumerate(starts):
+        end = starts[index + 1] if index + 1 < len(starts) else len(page)
+        chunk = page[start:end]
+        id_match = _TILE_ID_RE.search(chunk)
+        href_match = _HREF_RE.search(chunk)
+        name = _field(chunk, "name")
+        if not id_match or not name or id_match.group(1) in seen:
+            continue
+        seen.add(id_match.group(1))
+        details: dict[str, Any] = {}
+        specialties = _specialties(chunk)
+        if specialties:
+            details["specialties"] = specialties
+        bio = _field(chunk, "bio")
+        if bio:
+            details["bio"] = bio
+        results.append(
+            {
+                "id": id_match.group(1),
+                "title": name,
+                "item_type": "professional",
+                "price": None,
+                "price_text": None,
+                "url": absolute(href_match.group(1)) if href_match else None,
+                "address": _field(chunk, "location"),
+                "date": None,
+                "is_commercial": None,
+                "details": details,
+            }
+        )
+    return results
+
+
+def normalize_professional_detail(page: str, url: str) -> Optional[dict[str, Any]]:
+    """Parse a /professionals/results/<uuid> detail page (SSR, trim contacts)."""
+    id_match = _UUID_RE.search(url.rsplit("/", 1)[-1])
+    heading = re.search(r"<h1[^>]*>\s*([^<]+)", page or "", re.S)
+    name = clean(heading.group(1)) if heading else _field(page or "", "name")
+    if not id_match or not name:
+        return None
+    bio_match = re.search(
+        r'class="professional-details-bio"[^>]*>(.*?)</div>', page or "", re.S
+    )
+    details: dict[str, Any] = {}
+    specialties = _specialties(page or "")
+    if specialties:
+        details["specialties"] = specialties
+    location = _field(page or "", "location")
+    return {
+        "id": id_match.group(1),
+        "title": name,
+        "item_type": "professional",
+        "price": None,
+        "price_text": None,
+        "url": absolute(url),
+        "address": location,
+        "date": None,
+        "is_commercial": None,
+        "details": details,
+        "company_title": None,
+        "locality": location,
+        "region": None,
+        "postal_code": None,
+        "created": _field(page or "", "last_published"),
+        "description": text_from_html(bio_match.group(1)) if bio_match else None,
+        "images": [],
+        "characteristics": [],
+    }
+
+
 def normalize_detail(payload: Any) -> Optional[dict[str, Any]]:
     """Normalize an embedded detail payload (its ``result`` object)."""
     row = payload.get("result") if isinstance(payload, dict) else None

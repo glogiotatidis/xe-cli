@@ -19,6 +19,8 @@ SECTION_PATHS = {
     "automoto": "/automoto/aytokinhta",
     "moto": "/automoto/mhchanes",
     "property": "/property/results",
+    # Professionals has no embedded JSON; tiles are server-rendered HTML.
+    "professionals": "/professionals/results",
 }
 ALLOWED_HOSTS = {"www.xe.gr", "xe.gr"}
 
@@ -33,6 +35,8 @@ def section_of_url(url: str) -> Optional[str]:
         return "automoto"
     if path.startswith("/property/"):
         return "property"
+    if path.startswith("/professionals/"):
+        return "professionals"
     return None
 
 
@@ -65,7 +69,12 @@ def listing_url(target: str, base_url: str = BASE_URL) -> str:
             code="invalid_url",
             exit_code=2,
         )
-    if "/d/" not in path:
+    import re as _re
+
+    is_professional = bool(
+        _re.fullmatch(r"/professionals/results/[0-9a-f-]{36}/?", path)
+    )
+    if "/d/" not in path and not is_professional:
         raise SiteError(
             "URL does not look like a listing detail page (missing /d/)",
             code="invalid_url",
@@ -246,7 +255,33 @@ class Client:
             request_params = params
 
         response = self._request("GET", target, params=request_params)
-        payload = self._embedded(response, what="search")
+        if response.status >= 400:
+            raise SiteError(
+                f"search returned HTTP {response.status}",
+                code="upstream_status",
+                exit_code=4,
+                status=response.status,
+            )
+        payload = parse.extract_embedded(response.text)
+        if payload is None and found_section == "professionals":
+            results = parse.normalize_professionals(response.text)
+            if limit is not None:
+                results = results[:limit]
+            return {
+                "query": query,
+                "section": found_section,
+                "url": response.url,
+                "page": page or 1,
+                "total_results": parse.professionals_total(response.text),
+                "total_pages": None,
+                "results": results,
+            }
+        if payload is None:
+            raise SiteError(
+                "search page had no embedded results data "
+                "(jobs/marketplace pages load via JavaScript and are unsupported)",
+                code="parse_error",
+            )
         results = parse.normalize_search(payload)
         if limit is not None:
             results = results[:limit]
@@ -270,6 +305,13 @@ class Client:
                 code="not_found",
                 status=404,
             )
+        if section_of_url(url) == "professionals":
+            listing = parse.normalize_professional_detail(response.text, url)
+            if listing is None:
+                raise SiteError(
+                    "listing page had no embedded listing data", code="parse_error"
+                )
+            return listing
         payload = self._embedded(response, what="listing")
         listing = parse.normalize_detail(payload)
         if listing is None:

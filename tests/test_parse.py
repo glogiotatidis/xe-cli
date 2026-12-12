@@ -112,9 +112,42 @@ def test_normalize_drops_duplicates_and_incomplete_rows():
     assert results[0]["details"] == {}
 
 
+def test_professionals_tiles_shape():
+    page = (FIXTURES / "professionals_results.html").read_text(encoding="utf-8")
+    results = parse.normalize_professionals(page)
+    assert len(results) == 2
+    first = results[0]
+    assert first["id"] == "e5ef6b23-6b30-40a9-8321-05e8d7d4047a"
+    assert first["title"] == "EVRESIS"
+    assert first["item_type"] == "professional"
+    assert first["price"] is None and first["price_text"] is None
+    assert first["url"] == (
+        "https://www.xe.gr/professionals/results/"
+        "e5ef6b23-6b30-40a9-8321-05e8d7d4047a"
+    )
+    assert first["address"] == "Αθήνα (Ομόνοια)"
+    assert first["details"]["specialties"] == ["Γηροκόμοι"]
+    assert first["details"]["bio"].startswith("Η φροντίδα ενός ηλικιωμένου")
+    assert parse.professionals_total(page) == 483
+
+
+def test_professional_detail_shape():
+    page = (FIXTURES / "professionals_detail.html").read_text(encoding="utf-8")
+    url = "https://www.xe.gr/professionals/results/e5ef6b23-6b30-40a9-8321-05e8d7d4047a"
+    listing = parse.normalize_professional_detail(page, url)
+    assert listing is not None
+    assert listing["id"] == "e5ef6b23-6b30-40a9-8321-05e8d7d4047a"
+    assert listing["title"] == "EVRESIS"
+    assert listing["item_type"] == "professional"
+    assert listing["description"]
+    assert listing["details"]["specialties"] == ["Γηροκόμοι"]
+
+
 def test_missing_payloads_are_empty_not_errors():
     assert parse.normalize_search(None) == []
     assert parse.normalize_search({"results": None}) == []
     assert parse.normalize_detail({}) is None
     assert parse.normalize_detail({"result": None}) is None
     assert parse.pagination(None) == (None, None, None)
+    assert parse.normalize_professionals("") == []
+    assert parse.normalize_professional_detail("", "https://www.xe.gr/x") is None

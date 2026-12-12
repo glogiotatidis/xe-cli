@@ -145,6 +145,7 @@ def test_moto_section_passes_through_and_infers_from_url():
     assert section_of_url("https://www.xe.gr/automoto/mhchanes?free_text=yamaha") == "moto"
     assert section_of_url("https://www.xe.gr/automoto/aytokinhta") == "automoto"
     assert section_of_url("https://www.xe.gr/property/results") == "property"
+    assert section_of_url("https://www.xe.gr/professionals/results") == "professionals"
     client = mock.Mock()
     client.search.return_value = {
         "query": "yamaha", "section": "moto",

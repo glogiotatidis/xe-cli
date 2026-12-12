@@ -85,6 +85,21 @@ def test_live_show_detail_matches_search_result():
     assert listing["url"] == first["url"]
 
 
+PROFESSIONALS_URL = "https://www.xe.gr/professionals/results"
+
+
+def test_live_professionals_search_and_show():
+    code, document = _run("search", "--url", PROFESSIONALS_URL, "-n", "3")
+    assert code == 0, document
+    results = _assert_search(document, section="professionals")
+    assert all(row["item_type"] == "professional" for row in results)
+    first = results[0]
+    code, detail = _run("show", first["url"])
+    assert code == 0, detail
+    assert detail["listing"]["id"] == first["id"]
+    assert detail["listing"]["title"] == first["title"]
+
+
 def test_live_jobs_still_unsupported():
     # Sentinel: jobs loads via JavaScript (no embedded data). If this starts
     # succeeding, jobs support landed — remove this test and add a real one.
