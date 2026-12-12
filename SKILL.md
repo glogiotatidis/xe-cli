@@ -59,6 +59,17 @@ xe info --json
   not installed (see Install); the CLI retries 403s impersonated when present.
 - One request per command. Do not bulk-scrape; `robots.txt` disallows crawlers
   on these paths, this tool is for user-invoked searches only.
+- **Request budget (soft limits, learned from live WAF behaviour):** aim for
+  ≤5 searches and ≤3 `show` calls per conversation, reusing results you
+  already have instead of re-searching. Property is the sensitive path: we
+  observed HTTP 403 escalation after roughly 15–25 `/property/*` requests in
+  under an hour from one IP (cars tolerated more, and ~6 requests/day from
+  the daily CI runner is fine). Keep `-n` small (≤5) and don't paginate
+  through results to harvest listings. If a command exits 4 with HTTP 403:
+  stop making requests, tell the user xe.gr is temporarily rate-limiting
+  this IP, and retry later — do not loop-retry, switch terms repeatedly, or
+  parallelise; that prolongs the block. (The one automatic impersonated
+  retry on 403 is inside the CLI; don't add your own.)
 - Never print cookies or config files. Seller e-mails are trimmed by the CLI.
 
 ## Install
