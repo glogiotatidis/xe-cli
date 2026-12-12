@@ -24,7 +24,7 @@ pytestmark = [
 
 CARS_TERM = os.environ.get("XE_LIVE_TERM") or "toyota"
 PROPERTY_TERM = os.environ.get("XE_LIVE_PROPERTY_TERM") or "αθήνα"
-MOTO_URL = "https://www.xe.gr/automoto/mhchanes?free_text=yamaha"
+MOTO_TERM = os.environ.get("XE_LIVE_MOTO_TERM") or "yamaha"
 JOBS_URL = "https://www.xe.gr/εργασία/θέσεις-εργασίας?free_text=python"
 
 
@@ -67,9 +67,9 @@ def test_live_property_search():
 
 
 def test_live_motorcycles_search():
-    code, document = _run("search", "--url", MOTO_URL, "-n", "3")
+    code, document = _run("search", MOTO_TERM, "--section", "moto", "-n", "3")
     assert code == 0, document
-    results = _assert_search(document, section="automoto")
+    results = _assert_search(document, section="moto")
     assert any(row["item_type"] == "moto" for row in results)
 
 

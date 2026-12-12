@@ -15,12 +15,12 @@ exit code.
 xe search "toyota corolla" --section automoto -n 5 --json
 xe search "αθήνα" --section property --page 2 -n 10 --json
 xe search --url "https://www.xe.gr/automoto/aytokinhta?free_text=toyota&price_from=5000" --json
-xe search --url "https://www.xe.gr/automoto/mhchanes?free_text=yamaha" -n 5 --json   # motorcycles
+xe search "yamaha" --section moto -n 5 --json   # motorcycles
 xe show "https://www.xe.gr/automoto/d/aytokinhta/<uuid>/audi-a3-khfisia" --json
 xe info --json
 ```
 
-- `--section automoto|property` (default `automoto`). `--page` is 1-based.
+- `--section automoto|moto|property` (default `automoto`). `--page` is 1-based.
   Property `free_text` matches Greek words — `αθήνα`, not `athina`.
 - `search --url` replays a pasted xe.gr results URL including its filters;
   do not combine it with a query word.
@@ -52,9 +52,9 @@ xe info --json
 - Preserve Greek text as-is (UTF-8).
 - Search first, then `show` the chosen result's `url`. Confirm the exact
   listing with the user before reporting details as fact.
-- Jobs and the general marketplace load via JavaScript — unsupported; say so
-  instead of guessing. Use `search --url` for filtered automoto/property and
-  for motorcycles (`/automoto/mhchanes?…`, `item_type: "moto"`).
+- Jobs, professionals, and the general marketplace load via JavaScript —
+  unsupported; say so instead of guessing. Use `search --url` for filtered
+  automoto/moto/property searches.
 - Exit 4 with HTTP 403 on property usually means the `impersonate` extra is
   not installed (see Install); the CLI retries 403s impersonated when present.
 - One request per command. Do not bulk-scrape; `robots.txt` disallows crawlers

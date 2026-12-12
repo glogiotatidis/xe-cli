@@ -122,11 +122,11 @@ def cmd_search(args: argparse.Namespace) -> int:
     }
     # Zero keyword hits usually means the wrong vertical (default is cars):
     # say so in-band instead of leaving a bare empty result set.
-    if not results and not url and found["section"] in ("automoto", "property"):
-        other = "property" if found["section"] == "automoto" else "automoto"
+    other_section = {"automoto": "property", "property": "automoto", "moto": "automoto"}
+    if not results and not url and found["section"] in other_section:
         document["hint"] = (
             f"no matches in section {found['section']!r}; "
-            f"retry with --section {other}"
+            f"retry with --section {other_section[found['section']]}"
         )
     return _emit(document, args)
 
@@ -224,7 +224,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     search.add_argument("query", nargs="?", default=None, help="search words")
     search.add_argument(
-        "--section", choices=["automoto", "property"], default="automoto",
+        "--section", choices=["automoto", "moto", "property"], default="automoto",
         help="listing section (default: automoto)",
     )
     search.add_argument(

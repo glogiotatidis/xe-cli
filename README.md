@@ -34,14 +34,14 @@ the default output.
 
 | Command | What it does |
 |---|---|
-| `xe search QUERY [--section automoto\|property] [--page N] [-n N]` | keyword search (`free_text`) |
+| `xe search QUERY [--section automoto\|moto\|property] [--page N] [-n N]` | keyword search (`free_text`) |
 | `xe search --url URL [--page N] [-n N]` | search a pasted xe.gr results URL (filters included) |
 | `xe show URL_OR_PATH` | one listing detail |
 | `xe info` | base URL, config dir, version; no network |
 
 - Default section: `automoto`. `--page` is 1-based. `-n` caps returned items
   (one HTTP request regardless).
-- `search --url` accepts automoto/property results URLs, e.g. a filtered browser
+- `search --url` accepts automoto/moto/property results URLs, e.g. a filtered browser
   URL. It must be on `www.xe.gr`. An explicit `--page` overrides the URL's page.
 - `show` accepts a full `https://www.xe.gr/...` URL (tracking query params are
   ignored) or a site-relative path. A bare listing UUID is **not** enough — the
@@ -163,9 +163,13 @@ Error codes: `invalid_query`, `invalid_section`, `invalid_url`,
 - Greek prices: `.` is the thousands separator, `,` the decimal (`1.234,56 €`).
 - `owner_email`, `account_id`, and geo coordinates appear in the embedded JSON;
   `parse.py` drops them deliberately.
-- Jobs (`/εργασία/…`) and the general marketplace (`/search?…xe_stelexos`) load
-  results via JavaScript APIs with no embedded results — unsupported. Use
-  `search --url` with an automoto/property results URL for filtered searches.
+- Jobs (`/εργασία/…`), professionals (`/professionals/…`, same JS app), and the
+  general marketplace (`/search?…xe_stelexos`) load results via JavaScript
+  with no embedded data — unsupported (their bundle fetches no discoverable
+  results endpoint; `/express/search` is only a homepage slider). Use
+  `search --url` with an automoto/moto/property results URL for filtered searches.
+- Motorcycles are `--section moto` (`/automoto/mhchanes?free_text=…`,
+  `item_type: "moto"`), same embedded-JSON contract as cars.
 - `robots.txt` disallows crawlers on `/search`, `/automoto/…` results, etc.
   This CLI is user-invoked, one request per command, at human pace — not a
   crawler. Do not bulk-scrape with it.
@@ -195,7 +199,7 @@ pytest                                   # offline; no network
 XE_LIVE=1 pytest -m live                 # real site, read-only
 ```
 
-Live tests cover cars, property, and motorcycles (via `--url`), chain
+Live tests cover cars, property, and motorcycles (`--section moto`), chain
 `search → show`, and assert jobs stays unsupported. A daily GitHub Actions
 cron (`.github/workflows/live.yml`, 04:17 UTC) runs them; set repo var
 `XE_RUNNER` to a self-hosted runner if GitHub datacenter IPs get blocked.

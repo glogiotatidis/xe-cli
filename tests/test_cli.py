@@ -139,6 +139,25 @@ def test_show_is_json_when_piped(capsys):
     assert document["listing"]["title"] == "Widget"
 
 
+def test_moto_section_passes_through_and_infers_from_url():
+    from xe_cli.api import section_of_url
+
+    assert section_of_url("https://www.xe.gr/automoto/mhchanes?free_text=yamaha") == "moto"
+    assert section_of_url("https://www.xe.gr/automoto/aytokinhta") == "automoto"
+    assert section_of_url("https://www.xe.gr/property/results") == "property"
+    client = mock.Mock()
+    client.search.return_value = {
+        "query": "yamaha", "section": "moto",
+        "url": "https://www.xe.gr/automoto/mhchanes?free_text=yamaha",
+        "page": 1, "total_results": 0, "total_pages": 0, "results": [],
+    }
+    with mock.patch.object(cli, "build_client", return_value=client):
+        assert cli.main(["search", "yamaha", "--section", "moto", "--json"]) == 0
+    client.search.assert_called_once_with(
+        "yamaha", section="moto", url=None, page=None, limit=10
+    )
+
+
 def test_listing_url_quotes_greek_path_and_rejects_bare_id():
     from xe_cli.api import SiteError, listing_url
 

@@ -17,6 +17,7 @@ BASE_URL = os.environ.get("XE_BASE_URL", "https://www.xe.gr").rstrip("/")
 # both server-render the embedded data-json-data payload (replay-verified).
 SECTION_PATHS = {
     "automoto": "/automoto/aytokinhta",
+    "moto": "/automoto/mhchanes",
     "property": "/property/results",
 }
 ALLOWED_HOSTS = {"www.xe.gr", "xe.gr"}
@@ -26,6 +27,8 @@ def section_of_url(url: str) -> Optional[str]:
     from urllib.parse import urlsplit
 
     path = urlsplit(url).path
+    if path.startswith("/automoto/mhchanes"):
+        return "moto"
     if path.startswith("/automoto/"):
         return "automoto"
     if path.startswith("/property/"):
