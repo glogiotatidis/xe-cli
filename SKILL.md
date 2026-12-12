@@ -13,13 +13,15 @@ exit code.
 
 ```bash
 xe search "toyota corolla" --section automoto -n 5 --json
-xe search "athina" --section property --page 2 -n 10 --json
+xe search "αθήνα" --section property --page 2 -n 10 --json
 xe search --url "https://www.xe.gr/automoto/aytokinhta?free_text=toyota&price_from=5000" --json
+xe search --url "https://www.xe.gr/automoto/mhchanes?free_text=yamaha" -n 5 --json   # motorcycles
 xe show "https://www.xe.gr/automoto/d/aytokinhta/<uuid>/audi-a3-khfisia" --json
 xe info --json
 ```
 
 - `--section automoto|property` (default `automoto`). `--page` is 1-based.
+  Property `free_text` matches Greek words — `αθήνα`, not `athina`.
 - `search --url` replays a pasted xe.gr results URL including its filters;
   do not combine it with a query word.
 - `show` takes the `url` from a search result (full URL or site path). A bare
@@ -28,8 +30,10 @@ xe info --json
 ## Reading the JSON
 
 - `search` → `{ok, command, query, section, url, page, total_results,
-  total_pages, count, results: [{id, title, item_type, price, price_text, url,
-  address, date, is_commercial, details}]}`. `count` equals `results.length`;
+  total_pages, count, hint?, results: [{id, title, item_type, price, price_text, url,
+  address, date, is_commercial, details}]}`. `count` equals `results.length`.
+  On zero keyword hits, `hint` suggests retrying the other `--section`
+  (default is cars — a property query without `--section property` returns 0);
   `price` is a number in euro or `null`; Greek price text is kept in
   `price_text`. `details` holds section scalars when present (e.g. automoto
   `mileage_km`, `registration_year`; property `bedrooms`, `area`).
@@ -49,7 +53,10 @@ xe info --json
 - Search first, then `show` the chosen result's `url`. Confirm the exact
   listing with the user before reporting details as fact.
 - Jobs and the general marketplace load via JavaScript — unsupported; say so
-  instead of guessing. Use `search --url` for filtered automoto/property.
+  instead of guessing. Use `search --url` for filtered automoto/property and
+  for motorcycles (`/automoto/mhchanes?…`, `item_type: "moto"`).
+- Exit 4 with HTTP 403 on property usually means the `impersonate` extra is
+  not installed (see Install); the CLI retries 403s impersonated when present.
 - One request per command. Do not bulk-scrape; `robots.txt` disallows crawlers
   on these paths, this tool is for user-invoked searches only.
 - Never print cookies or config files. Seller e-mails are trimmed by the CLI.
@@ -57,7 +64,8 @@ xe info --json
 ## Install
 
 ```bash
-pipx install .
+pipx install ".[impersonate]"   # recommended; falls back on HTTP 403
+# from a checkout: uv run xe ...  (dev env already includes curl-cffi)
 ```
 
 State lives in `~/.config/xe-cli/` (override `XE_CONFIG_DIR`); no command
